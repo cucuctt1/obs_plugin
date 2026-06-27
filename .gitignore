@@ -1,0 +1,47 @@
+# ─── Build output ───
+build/
+out/
+*.exe
+*.dll
+*.so
+*.dylib
+*.lib
+*.exp
+*.ilk
+*.pdb
+*.obj
+*.o
+
+# ─── IDE / Editor ───
+.vs/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ─── CMake generated ───
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+_deps/
+*.cmake.user
+
+# ─── OBS SDK (downloaded at build time, not part of source) ───
+obs-sdk/
+obs-sdk-temp/
+obs-ui-temp/
+
+# ─── Build scripts (generated) ───
+gen-obs-libs.bat
+
+# ─── Package output ───
+*.zip
+*.7z
+*.tar.gz
+
+# ─── OS junk ───
+*.log
+*.tmp
