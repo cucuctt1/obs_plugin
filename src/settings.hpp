@@ -29,10 +29,11 @@ public:
 
     bool platform_x_enabled = true;
 
-    // ---- Twitch credentials ----
+    // ---- Twitch channel ----
 
-    std::string twitch_client_id;
-    std::string twitch_broadcaster_id;  // Cached after first API call
+    std::string twitch_username;         // Twitch username (login) for channel scraping
+    std::string twitch_client_id;        // (deprecated, kept for legacy config compat)
+    std::string twitch_broadcaster_id;   // (deprecated, kept for legacy config compat)
 
     // ---- Template selection ----
 
@@ -43,6 +44,10 @@ public:
 
     bool url_shortening_enabled = false;
     std::string url_shortener_service_url;  // e.g., "https://short.en/"
+
+    // ---- Debug ----
+
+    bool debug_record_trigger = true;  // Also trigger on "Start Recording" for testing
 
     // ---- Emoji presets ----
 

@@ -22,13 +22,27 @@ void AutoAnnouncer::on_obs_frontend_event(obs_frontend_event event, void* data) 
 
     switch (event) {
     case OBS_FRONTEND_EVENT_STREAMING_STARTING:
-        blog(LOG_INFO, "[announcement] Stream starting — will fetch Twitch info and post");
-        self->on_stream_starting();
+        blog(LOG_INFO, "[announcement] Stream starting");
+        self->on_trigger();
         break;
 
     case OBS_FRONTEND_EVENT_STREAMING_STOPPING:
-        blog(LOG_INFO, "[announcement] Stream stopping — cancelling any pending post");
-        self->on_stream_stopping();
+        blog(LOG_INFO, "[announcement] Stream stopping — cancelling");
+        self->cancel_countdown();
+        break;
+
+    case OBS_FRONTEND_EVENT_RECORDING_STARTING:
+        if (self->settings_.debug_record_trigger) {
+            blog(LOG_INFO, "[announcement] Recording starting (debug trigger)");
+            self->on_trigger();
+        }
+        break;
+
+    case OBS_FRONTEND_EVENT_RECORDING_STOPPING:
+        if (self->settings_.debug_record_trigger) {
+            blog(LOG_INFO, "[announcement] Recording stopping — cancelling");
+            self->cancel_countdown();
+        }
         break;
 
     default:
@@ -43,19 +57,15 @@ AutoAnnouncer::AutoAnnouncer() {
 }
 
 void AutoAnnouncer::initialize() {
-    // Load persisted settings
     settings_.load();
-
-    // Set Twitch API credentials from config
-    twitch_api_.set_access_token(auth_manager_.get_access_token());
-    twitch_api_.set_client_id(auth_manager_.get_client_id());
 
     // Register for OBS frontend events
     obs_frontend_add_event_callback(on_obs_frontend_event, this);
 
-    blog(LOG_INFO, "[announcement] AutoAnnouncer initialized (auto-announce=%s, delay=%ds)",
+    blog(LOG_INFO, "[announcement] AutoAnnouncer initialized (auto=%s delay=%ds channel=%s)",
          settings_.auto_announce_enabled ? "ON" : "OFF",
-         settings_.announce_delay_seconds);
+         settings_.announce_delay_seconds,
+         settings_.twitch_username.empty() ? "(not set)" : settings_.twitch_username.c_str());
 }
 
 void AutoAnnouncer::shutdown() {
@@ -66,24 +76,19 @@ void AutoAnnouncer::shutdown() {
 
 // ---- Stream events ----
 
-void AutoAnnouncer::on_stream_starting() {
+void AutoAnnouncer::on_trigger() {
     if (!settings_.auto_announce_enabled) {
-        blog(LOG_INFO, "[announcement] Auto-announce disabled in settings — skipping");
+        blog(LOG_INFO, "[announcement] Auto-announce disabled — skipping");
         return;
     }
 
-    if (!auth_manager_.is_authenticated()) {
-        blog(LOG_WARNING, "[announcement] Not authenticated with Twitch — skipping auto-announce. "
-                          "Configure Client ID and log in via plugin settings.");
+    if (settings_.twitch_username.empty()) {
+        blog(LOG_WARNING, "[announcement] No twitch_username configured. "
+                          "Add 'twitch_username=YOUR_NAME' to [announcement] in global.ini");
         return;
     }
 
-    // Start countdown (fires fetch_and_post when done)
     start_countdown();
-}
-
-void AutoAnnouncer::on_stream_stopping() {
-    cancel_countdown();
 }
 
 // ---- Countdown ----
@@ -139,48 +144,36 @@ void AutoAnnouncer::post_now() {
 
 void AutoAnnouncer::fetch_and_post() {
     if (fetching_.exchange(true)) {
-        blog(LOG_INFO, "[announcement] Already fetching channel info — skipping duplicate");
+        blog(LOG_INFO, "[announcement] Already fetching — skipping duplicate");
         return;
     }
 
-    // Ensure API credentials are current
-    twitch_api_.set_access_token(auth_manager_.get_access_token());
-    twitch_api_.set_client_id(auth_manager_.get_client_id());
-
-    std::string broadcaster_id = settings_.twitch_broadcaster_id;
-
-    if (broadcaster_id.empty()) {
-        blog(LOG_WARNING, "[announcement] No Twitch broadcaster ID configured. "
-                          "Set your Twitch username in plugin settings.");
+    std::string username = settings_.twitch_username;
+    if (username.empty()) {
+        blog(LOG_WARNING, "[announcement] No twitch_username configured");
         fetching_ = false;
         return;
     }
 
-    blog(LOG_INFO, "[announcement] Fetching Twitch channel info for broadcaster_id=%s",
-         broadcaster_id.c_str());
+    blog(LOG_INFO, "[announcement] Scraping https://twitch.tv/%s", username.c_str());
 
-    // Synchronous fetch (we're already on a background thread)
-    auto info = twitch_api_.fetch_channel_info_sync(broadcaster_id);
+    auto info = twitch_scraper_.fetch_channel_info(username);
 
     if (!info) {
-        blog(LOG_ERROR, "[announcement] Failed to fetch Twitch channel info");
+        blog(LOG_ERROR, "[announcement] Failed to scrape channel — may be offline or Twitch HTML changed");
         fetching_ = false;
         return;
     }
 
     last_channel_info_ = *info;
 
-    blog(LOG_INFO, "[announcement] Channel info: title='%s', game='%s', url='%s'",
+    blog(LOG_INFO, "[announcement] Channel: title='%s' game='%s' url='%s'",
          info->title.c_str(), info->game_name.c_str(), info->channel_url().c_str());
 
-    // Build the tweet
     std::string tweet = build_tweet(*info);
-
-    // Log it
-    blog(LOG_INFO, "[announcement] Generated tweet (%d chars):\n%s",
+    blog(LOG_INFO, "[announcement] Tweet (%d chars):\n%s",
          utils::tweet_char_count(tweet), tweet.c_str());
 
-    // Open X intent in default browser
     if (settings_.platform_x_enabled) {
         bool ok = TwitterIntent::open_tweet_intent(tweet);
         blog(LOG_INFO, "[announcement] Browser opened: %s", ok ? "YES" : "FAILED");
@@ -204,7 +197,7 @@ auto AutoAnnouncer::build_tweet(const TwitchChannelInfo& info) -> std::string {
 
     auto tmpl = template_engine_.get_template(template_name);
     std::string content = tmpl ? tmpl->content
-        : "🔴 LIVE NOW!\n\n{title}\n\n🎮 {category}\n\n{url}\n\n#twitch";
+        : "🔴 LIVE NOW!\n\n{title}\n\n🎮 {category}\n\nWatch:{url}\n#twitch #streaming";
 
     return template_engine_.process(content, vars);
 }

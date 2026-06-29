@@ -1,5 +1,7 @@
 #include "template-engine.hpp"
 
+#include <obs-module.h>
+
 #include <algorithm>
 #include <cctype>
 #include <ctime>
@@ -162,6 +164,41 @@ auto TemplateEngine::process(std::string_view template_text,
         }
     }
 
+    // ── Post-process: clean up empty variables ──────────────
+    // Remove lines that became empty after variable substitution
+    {
+        std::istringstream iss(result);
+        std::string line;
+        std::string cleaned;
+        bool prev_empty = true; // skip leading empty lines
+
+        while (std::getline(iss, line)) {
+            // Trim trailing \r
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+
+            // Skip if line is blank
+            bool is_blank = line.find_first_not_of(" \t") == std::string::npos;
+            if (is_blank) {
+                if (!prev_empty && !cleaned.empty())
+                    cleaned += '\n'; // single blank line separator
+                prev_empty = true;
+                continue;
+            }
+
+            if (!cleaned.empty())
+                cleaned += '\n';
+            cleaned += line;
+            prev_empty = false;
+        }
+
+        // Trim trailing newline
+        while (!cleaned.empty() && cleaned.back() == '\n')
+            cleaned.pop_back();
+
+        result = cleaned;
+    }
+
     return result;
 }
 
@@ -170,37 +207,37 @@ void TemplateEngine::load_defaults() {
 
     templates_.push_back({
         "Gaming",
-        "🔴 LIVE NOW!\n\n{title}\n\n🎮 {category}\n\nWatch:\n{url}\n\n#twitch #streaming",
-        ""  // Default, no specific category filter
+        "🔴 LIVE NOW!\n\n{title}\n\n🎮 {category}\n\nWatch:{url}\n#twitch #streaming",
+        ""
     });
 
     templates_.push_back({
         "Just Chatting",
-        "💬 LIVE - Just Chatting!\n\n{title}\n\nCome hang out and chat!\n{url}\n\n#JustChatting #Twitch",
+        "💬 LIVE - Just Chatting!\n\n{title}\n\nCome hang out!\n{url}\n#JustChatting #Twitch",
         "just chatting"
     });
 
     templates_.push_back({
         "Speedrun",
-        "⏱️ SPEEDRUN ATTEMPT!\n\n{title}\n\n🎮 {category}\n\nWatch the madness:\n{url}\n\n#Speedrun #Twitch",
+        "⏱️ SPEEDRUN ATTEMPT!\n\n{title}\n\n🎮 {category}\n\nWatch:{url}\n#Speedrun #Twitch",
         "speedrun"
     });
 
     templates_.push_back({
         "Art",
-        "🎨 Creating art LIVE!\n\n{title}\n\n🎮 {category}\n\nWatch the creative process:\n{url}\n\n#Art #Twitch",
+        "🎨 Creating art LIVE!\n\n{title}\n\n🎮 {category}\n\nWatch:{url}\n#Art #Twitch",
         "art"
     });
 
     templates_.push_back({
         "Music",
-        "🎵 Making music LIVE!\n\n{title}\n\n🎮 {category}\n\nListen in:\n{url}\n\n#Music #Twitch",
+        "🎵 Making music LIVE!\n\n{title}\n\n🎮 {category}\n\nListen:{url}\n#Music #Twitch",
         "music"
     });
 
     templates_.push_back({
         "Coding",
-        "💻 Coding LIVE!\n\n{title}\n\n🎮 {category}\n\nWatch me build:\n{url}\n\n#Coding #Programming #Twitch",
+        "💻 Coding LIVE!\n\n{title}\n\n🎮 {category}\n\nWatch:{url}\n#Coding #Programming #Twitch",
         "coding"
     });
 }

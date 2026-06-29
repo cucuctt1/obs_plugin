@@ -1,6 +1,7 @@
 #pragma once
 
 #include "twitch-api.hpp"
+#include "twitch-scraper.hpp"
 #include "auth-manager.hpp"
 #include "template-engine.hpp"
 #include "settings.hpp"
@@ -44,7 +45,7 @@ public:
     auto get_settings() -> Settings& { return settings_; }
     auto get_auth_manager() -> AuthManager& { return auth_manager_; }
     auto get_template_engine() -> TemplateEngine& { return template_engine_; }
-    auto get_twitch_api() -> TwitchAPI& { return twitch_api_; }
+    auto get_twitch_scraper() -> TwitchScraper& { return twitch_scraper_; }
 
     /// Get most recently fetched channel info.
     auto get_last_channel_info() const -> std::optional<TwitchChannelInfo>;
@@ -56,13 +57,12 @@ private:
     Settings settings_;
     AuthManager auth_manager_;
     TemplateEngine template_engine_;
-    TwitchAPI twitch_api_;
+    TwitchScraper twitch_scraper_;
 
     // OBS event handler
     static void on_obs_frontend_event(obs_frontend_event event, void* data);
 
-    void on_stream_starting();
-    void on_stream_stopping();
+    void on_trigger();
 
     // Countdown (runs on background thread)
     void start_countdown();

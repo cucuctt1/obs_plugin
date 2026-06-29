@@ -42,9 +42,14 @@ void AuthManager::load() {
     auto* config = obs_frontend_get_global_config();
     if (!config) return;
 
-    tokens_.access_token  = config_get_string(config, "announcement", "twitch_access_token");
-    tokens_.refresh_token = config_get_string(config, "announcement", "twitch_refresh_token");
-    tokens_.client_id     = config_get_string(config, "announcement", "twitch_client_id");
+    auto safe_str = [](config_t* c, const char* s, const char* k) -> std::string {
+        const char* v = config_get_string(c, s, k);
+        return v ? v : "";
+    };
+
+    tokens_.access_token  = safe_str(config, "announcement", "twitch_access_token");
+    tokens_.refresh_token = safe_str(config, "announcement", "twitch_refresh_token");
+    tokens_.client_id     = safe_str(config, "announcement", "twitch_client_id");
     tokens_.expires_in    = config_get_int(config, "announcement", "twitch_expires_in");
     tokens_.obtained_at   = config_get_int(config, "announcement", "twitch_obtained_at");
 
